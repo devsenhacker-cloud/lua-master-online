@@ -8,6 +8,9 @@ const app = express();
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: process.env.MAX_BODY || "8mb" }));
 app.use(express.static("public"));
+app.get("/", (_req, res) => {
+  res.sendFile(process.cwd() + "/public/index.html");
+});
 app.use("/api/", rateLimit({ windowMs: 60_000, limit: 12 }));
 
 const PORT = Number(process.env.PORT || 3000);
