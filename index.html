@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lua Master AI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#e7eef8;font:15px system-ui}header{padding:20px;background:#101b2c;border-bottom:1px solid #2a3c55}h1{margin:0;font-size:22px}p{color:#a6b6cb}main{max-width:950px;margin:auto;padding:15px;display:grid;gap:14px}.card{background:#121f31;border:1px solid #2b3d56;border-radius:14px;padding:15px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.file{background:#1a2a40;padding:12px;border-radius:9px}label{display:block;font-weight:700;margin-bottom:6px}input{max-width:100%}button{padding:12px 15px;border:0;border-radius:9px;background:#79bdff;color:#071321;font-weight:800}button:disabled{opacity:.45}textarea{width:100%;min-height:100px;background:#08111f;color:#dce8f7;border:1px solid #344861;border-radius:8px;padding:10px}.status{padding:10px;background:#1a2a40;border-radius:8px;overflow-wrap:anywhere}.warn{border-left:3px solid #f3c66c;background:#2a251b;padding:10px;border-radius:7px}.tag{display:inline-block;padding:4px 8px;margin:3px;background:#263b55;border-radius:20px;font-size:12px}.tag.security{background:#4a3521;color:#ffe0aa}.item{border-top:1px solid #2b3d56;padding:10px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#08111f;padding:12px;border-radius:8px;max-height:420px;overflow:auto}.muted{color:#a6b6cb}footer{text-align:center;color:#8fa2bb;padding:20px;font-size:12px}
+</style></head><body><header><h1>Lua Master AI Workspace</h1><p>Online AI-assisted source analysis · review-first · security-preserving</p></header><main>
+<section class="card"><h2>Project files</h2><div class="grid">
+<div class="file"><label>Current BRPlayerCharacterBase.lua</label><input id="src" type="file" accept=".lua,.txt"><p id="srcname">Not selected</p></div>
+<div class="file"><label>Approved MasterLogin.lua</label><input id="tpl" type="file" accept=".lua,.txt"><p id="tplname">Not selected</p></div></div>
+<p><label><input id="consent" type="checkbox"> I explicitly consent to sending both selected source files to the configured AI provider for analysis.</label></p>
+<button id="go" disabled>ONE CLICK — ANALYZE WITH AI</button> <button id="save" disabled style="background:#314760;color:white">Save template in this browser</button>
+<div id="status" class="status" style="margin-top:12px">Choose both Lua files. No file is uploaded until you consent and start analysis.</div></section>
+<section class="card"><h2>AI report</h2><div class="warn">Analysis is advisory. This app does not automatically rewrite files or remove authentication, authorization, licensing, anti-cheat or other security controls. Review findings before making changes.</div><div id="report" class="muted" style="margin-top:12px">No report yet.</div><button id="download" disabled>Download JSON report</button></section>
+<section class="card"><h2>Saved template</h2><p class="muted">The browser stores the approved template locally in IndexedDB on this device. Server does not persist uploaded source files.</p><button id="restore" style="background:#314760;color:white">Load saved template</button></section>
+</main><footer>API keys remain on the server. Use HTTPS when deployed publicly.</footer>
+<script>
+let source="",template="",report=null;
+const $=x=>document.getElementById(x);
+function read(f){return new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=no;r.readAsText(f)})}
+$("src").onchange=async e=>{let f=e.target.files[0];if(f){source=await read(f);$("srcname").textContent=f.name+" · "+f.size+" bytes";ready()}};
+$("tpl").onchange=async e=>{let f=e.target.files[0];if(f){template=await read(f);$("tplname").textContent=f.name+" · "+f.size+" bytes";ready()}};
+function ready(){$("go").disabled=!(source&&template);$("save").disabled=!template}
+function db(){return new Promise((ok,no)=>{let r=indexedDB.open("LuaMasterOnline",1);r.onupgradeneeded=()=>r.result.createObjectStore("p");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function put(k,v){let d=await db();return new Promise((ok,no)=>{let t=d.transaction("p","readwrite");t.objectStore("p").put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error)})}
+async function get(k){let d=await db();return new Promise((ok,no)=>{let r=d.transaction("p").objectStore("p").get(k);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+$("save").onclick=async()=>{await put("template",template);$("status").textContent="Template saved locally in this browser."};
+$("restore").onclick=async()=>{let t=await get("template");if(!t){$("status").textContent="No saved template in this browser.";return}template=t;$("tplname").textContent="Restored saved template";ready()};
+$("go").onclick=async()=>{if(!$("consent").checked){$("status").textContent="Please explicitly consent before sending source to the AI provider.";return}
+$("go").disabled=true;$("status").textContent="Sending files for AI analysis…";$("report").textContent="Analysis running.";
+try{let r=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source,template,sourceName:$("src").files[0]?.name,templateName:$("tpl").files[0]?.name,consent:true})});let data=await r.json();if(!r.ok)throw new Error(data.error||"Analysis failed");report=data.report;render(report);$("download").disabled=false;$("status").textContent="AI analysis completed. No source code was changed."}
+catch(e){$("status").textContent=e.message;$("report").textContent="No report available."}finally{$("go").disabled=false}};
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function render(r){let h=`<h3>${esc(r.summary)}</h3><p><b>Login assessment:</b> ${esc(r.login_presence)} · Confidence: ${esc(r.confidence)}</p>`;
+for(let [title,key] of [["Components","components"],["Dependencies","dependencies"],["Integration points","integration_points"],["Risks","risks"],["Questions","questions"],["Review plan","review_plan"],["Validation checklist","validation_checklist"]]){
+h+=`<h3>${title}</h3>`;let arr=r[key]||[];if(!arr.length){h+="<p class='muted'>None reported.</p>";continue}
+arr.forEach(x=>{let s=typeof x==="string"?x:JSON.stringify(x,null,2);h+=`<div class="item"><pre>${esc(s)}</pre></div>`})}
+$("report").innerHTML=h}
+$("download").onclick=()=>{if(!report)return;let a=document.createElement("a"),u=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));a.href=u;a.download="lua-ai-analysis-report.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+fetch("/api/health").then(r=>r.json()).then(x=>{$("status").textContent=x.aiConfigured?`Server ready · model: ${x.model}`:"Server running, but AI key is not configured yet. Add AI_API_KEY to server environment."}).catch(()=>$("status").textContent="Cannot reach backend. Start the Node server and open its address.");
+</script></body></html>
